@@ -274,15 +274,27 @@ async def _run_scenario(
         try:
             import httpx
             async with httpx.AsyncClient(timeout=15, follow_redirects=True) as hc:
-                # CF Pages can take a few seconds to propagate — retry up to 3 times
-                for attempt in range(3):
-                    resp = await hc.head(url)
-                    if resp.status_code == 200:
-                        deploy_ok = True
+                # The smoke-test project is deleted after every run, so each
+                # nightly deploy lands on a freshly created *.pages.dev
+                # subdomain. CF's edge returns 522/5xx until that subdomain
+                # finishes provisioning (often 30s–2min), so poll for up to
+                # ~2 minutes instead of giving up after ~9s.
+                last = "no response"
+                deadline = time.time() + 120
+                while True:
+                    try:
+                        resp = await hc.head(url)
+                        if resp.status_code == 200:
+                            deploy_ok = True
+                            break
+                        last = f"returned {resp.status_code}"
+                    except Exception as exc:
+                        last = f"error: {str(exc)[:150]}"
+                    if time.time() >= deadline:
                         break
-                    await asyncio.sleep(3)
+                    await asyncio.sleep(10)
                 if not deploy_ok:
-                    deploy_detail = f"URL {url} returned {resp.status_code}"
+                    deploy_detail = f"URL {url} {last}"
         except Exception as exc:
             deploy_detail = str(exc)[:200]
         dur = time.time() - t0
