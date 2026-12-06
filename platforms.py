@@ -857,9 +857,13 @@ class WebPlatform:
         }
 
         # Ensure the Pages project exists (idempotent — fails silently if already created)
+        # --force: newer wrangler (4.1xx+) delegates new Pages projects to Workers,
+        # which fails and leaves no project, so the subsequent `pages deploy` errors
+        # with "project does not exist". --force creates a classic Pages project.
         create_proc = await asyncio.create_subprocess_exec(
             "npx", "wrangler", "pages", "project", "create", project,
             "--production-branch=main",
+            "--force",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,
